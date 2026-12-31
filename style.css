@@ -849,3 +849,239 @@ body {
   .title-sub { margin: 6px 0 10px; }
   .btn-primary { padding: 12px 18px; font-size: 17px; }
 }
+
+/* Live FPS badge */
+.fps-badge {
+  position: absolute;
+  bottom: calc(10px + var(--safe-bottom));
+  left: calc(12px + var(--safe-left));
+  z-index: 25;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #8cffc8;
+  background: rgba(12, 18, 12, 0.78);
+  border: 1px solid rgba(61, 224, 156, 0.45);
+  pointer-events: none;
+}
+
+.account-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #ffe8a6;
+  background: rgba(20, 13, 8, 0.72);
+  border: 1px solid rgba(246, 196, 83, 0.35);
+}
+
+.title-actions-3 {
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 8px;
+}
+
+.title-actions-3 .btn-secondary {
+  padding: 10px 6px;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+}
+
+/* Settings & Account modal */
+.settings-card {
+  max-width: 440px;
+}
+
+.fps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.fps-opt {
+  padding: 10px 4px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(246, 196, 83, 0.28);
+  background: rgba(14, 9, 4, 0.72);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.fps-opt.active {
+  background: linear-gradient(180deg, #ffda66, #cf8314);
+  border-color: #fff0a8;
+  color: #241302;
+  box-shadow: 0 0 12px rgba(246, 196, 83, 0.38);
+}
+
+.setting-note {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  opacity: 0.9;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: rgba(14, 9, 4, 0.62);
+  border: 1px solid rgba(246, 196, 83, 0.22);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.toggle-btn {
+  min-width: 58px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 196, 83, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.toggle-btn.on {
+  background: linear-gradient(180deg, #5ef0b4, #1ea36e);
+  border-color: #b7ffdf;
+  color: #062116;
+}
+
+.acct-box {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(14, 9, 4, 0.68);
+  border: 1.5px solid rgba(246, 196, 83, 0.26);
+}
+
+.acct-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.acct-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff2c2;
+}
+
+.acct-sub {
+  font-size: 11px;
+  color: var(--jade);
+  margin-top: 2px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.auth-tab {
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(246, 196, 83, 0.26);
+  background: rgba(28, 18, 10, 0.72);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: rgba(246, 196, 83, 0.24);
+  border-color: rgba(246, 196, 83, 0.7);
+  color: #ffe89e;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.temple-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(246, 196, 83, 0.28);
+  background: rgba(10, 7, 4, 0.85);
+  color: var(--text-main);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.temple-input:focus {
+  border-color: var(--gold);
+}
+
+.btn-compact {
+  padding: 10px 14px;
+  font-size: 14px;
+  letter-spacing: 1.2px;
+}
+
+.btn-sm {
+  padding: 8px 10px;
+  font-size: 11px;
+  letter-spacing: 0.7px;
+}
+
+.acct-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.acct-msg {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(61, 224, 156, 0.16);
+  color: #a6ffda;
+  border: 1px solid rgba(61, 224, 156, 0.45);
+}
+
+.acct-msg.err {
+  background: rgba(255, 75, 75, 0.18);
+  color: #ffb0b0;
+  border-color: rgba(255, 75, 75, 0.5);
+}
+
+.cloud-details {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(14, 9, 4, 0.5);
+  border: 1px solid rgba(246, 196, 83, 0.2);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cloud-details summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--gold);
+}

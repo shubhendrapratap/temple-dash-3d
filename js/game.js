@@ -96,6 +96,29 @@
     } catch (e) {}
   }
 
+  const SETTINGS_KEY = 'temple_dash_settings_v1';
+
+  function loadSettings() {
+    const def = { targetFps: 120, showFps: false };
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return def;
+      const p = JSON.parse(raw);
+      return {
+        targetFps: [0, 60, 90, 120].includes(Number(p.targetFps)) ? Number(p.targetFps) : 120,
+        showFps: Boolean(p.showFps)
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function saveSettings(s) {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    } catch (e) {}
+  }
+
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
 
@@ -110,12 +133,21 @@
 
       this.sound = new TD.SoundEngine();
       this.world = new TD.World();
-      this.save = loadSave();
+      this.account = new TD.AccountManager();
+      this.save = this.account.loadActiveSave();
+      this.settings = loadSettings();
+      this.authMode = 'signup';
+      this.settingsReturnScreen = 'title';
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+      this.measuredFps = 0;
+      this.lastRenderTime = performance.now();
 
       // DOM elements
       this.el = {
         vignette: document.getElementById('vignette'),
         flash: document.getElementById('flash-overlay'),
+        fpsBadge: document.getElementById('fps-badge'),
         hud: document.getElementById('hud'),
         score: document.getElementById('hud-score'),
         dist: document.getElementById('hud-dist'),
@@ -128,6 +160,7 @@
         muteIcon: document.getElementById('mute-icon'),
 
         screenTitle: document.getElementById('screen-title'),
+        titleAccountPill: document.getElementById('title-account-pill'),
         titleBest: document.getElementById('title-best'),
         titleCoins: document.getElementById('title-coins'),
         titleDist: document.getElementById('title-dist'),
@@ -150,7 +183,26 @@
         screenShop: document.getElementById('screen-shop'),
         shopCoins: document.getElementById('shop-coins'),
         shopSkins: document.getElementById('shop-skins'),
-        shopUpgrades: document.getElementById('shop-upgrades')
+        shopUpgrades: document.getElementById('shop-upgrades'),
+
+        screenSettings: document.getElementById('screen-settings'),
+        settingsFpsLive: document.getElementById('settings-fps-live'),
+        fpsSelector: document.getElementById('fps-selector'),
+        btnToggleFps: document.getElementById('btn-toggle-fps'),
+        btnSettingsMute: document.getElementById('btn-settings-mute'),
+        acctSignedIn: document.getElementById('acct-signed-in'),
+        acctDisplayName: document.getElementById('acct-display-name'),
+        acctModeLabel: document.getElementById('acct-mode-label'),
+        acctAuthForm: document.getElementById('acct-auth-form'),
+        tabSignup: document.getElementById('tab-signup'),
+        tabLogin: document.getElementById('tab-login'),
+        inpUsername: document.getElementById('inp-username'),
+        inpEmail: document.getElementById('inp-email'),
+        inpPassword: document.getElementById('inp-password'),
+        btnAuthSubmit: document.getElementById('btn-auth-submit'),
+        acctMsg: document.getElementById('acct-msg'),
+        inpCloudUrl: document.getElementById('inp-cloud-url'),
+        inpCloudKey: document.getElementById('inp-cloud-key')
       };
 
       // Game state: 'title' | 'playing' | 'paused' | 'gameover'
@@ -162,6 +214,7 @@
       // Player state
       this.resetRunState();
       this.syncTitleUI();
+      this.syncSettingsUI();
       this.updateMuteUI();
       this.bindEvents();
 
@@ -342,14 +395,14 @@
           this.sound.unlock();
           if (owned) {
             this.save.selectedSkin = skin.id;
-            saveData(this.save);
+            this.persistSave();
             this.sound.click();
             this.renderShop();
           } else if (this.save.totalCoins >= skin.cost) {
             this.save.totalCoins -= skin.cost;
             this.save.ownedSkins.push(skin.id);
             this.save.selectedSkin = skin.id;
-            saveData(this.save);
+            this.persistSave();
             this.sound.powerup();
             this.renderShop();
           } else {
@@ -386,7 +439,7 @@
           this.sound.unlock();
           this.save.totalCoins -= cost;
           this.save.upgrades[up.key] = lvl + 1;
-          saveData(this.save);
+          this.persistSave();
           this.sound.powerup();
           this.renderShop();
         });
@@ -394,16 +447,97 @@
       });
     }
 
+    persistSave() {
+      this.account.persistSave(this.save);
+    }
+
+    openSettings(fromScreen) {
+      this.sound.click();
+      this.settingsReturnScreen = fromScreen || 'title';
+      this.el.screenTitle.classList.add('hidden');
+      this.el.screenPause.classList.add('hidden');
+      this.el.screenSettings.classList.remove('hidden');
+      this.el.acctMsg.classList.add('hidden');
+      this.syncSettingsUI();
+    }
+
+    closeSettings() {
+      this.sound.click();
+      this.el.screenSettings.classList.add('hidden');
+      if (this.settingsReturnScreen === 'pause') {
+        this.el.screenPause.classList.remove('hidden');
+      } else {
+        this.syncTitleUI();
+        this.el.screenTitle.classList.remove('hidden');
+      }
+    }
+
+    syncSettingsUI() {
+      // FPS mode buttons
+      const target = this.settings.targetFps;
+      this.el.fpsSelector.querySelectorAll('.fps-opt').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.fps) === target);
+      });
+      this.el.btnToggleFps.textContent = this.settings.showFps ? 'ON' : 'OFF';
+      this.el.btnToggleFps.classList.toggle('on', this.settings.showFps);
+      this.el.fpsBadge.classList.toggle('hidden', !this.settings.showFps);
+      this.el.settingsFpsLive.textContent = target === 0 ? 'AUTO' : target + ' FPS';
+
+      // Sound toggle inside settings
+      const soundOn = !this.sound.muted;
+      this.el.btnSettingsMute.textContent = soundOn ? 'ON' : 'OFF';
+      this.el.btnSettingsMute.classList.toggle('on', soundOn);
+
+      // Account state
+      const signedIn = this.account.isSignedIn();
+      this.el.acctSignedIn.classList.toggle('hidden', !signedIn);
+      this.el.acctAuthForm.classList.toggle('hidden', signedIn);
+      if (signedIn) {
+        this.el.acctDisplayName.textContent = this.account.getDisplayName();
+        const mode = this.account.getMode();
+        this.el.acctModeLabel.textContent = mode === 'cloud'
+          ? 'Cloud synced (' + (this.account.getEmail() || 'Supabase') + ')'
+          : 'Saved locally on this device';
+      }
+
+      // Auth tab state
+      const isSignup = this.authMode === 'signup';
+      this.el.tabSignup.classList.toggle('active', isSignup);
+      this.el.tabLogin.classList.toggle('active', !isSignup);
+      this.el.inpUsername.placeholder = isSignup ? 'Username (3–20 chars)' : 'Username or Email';
+      this.el.inpEmail.classList.toggle('hidden', !isSignup);
+      this.el.btnAuthSubmit.textContent = isSignup ? 'CREATE ACCOUNT' : 'LOG IN';
+
+      // Cloud config prefill
+      const cfg = this.account.getCloudConfig();
+      this.el.inpCloudUrl.value = cfg.url;
+      this.el.inpCloudKey.value = cfg.anonKey;
+    }
+
+    showAccountMsg(msg, isError) {
+      this.el.acctMsg.textContent = msg;
+      this.el.acctMsg.classList.remove('hidden');
+      this.el.acctMsg.classList.toggle('err', Boolean(isError));
+    }
+
     syncTitleUI() {
       this.el.titleBest.textContent = this.save.bestScore.toLocaleString();
       this.el.titleCoins.textContent = this.save.totalCoins.toLocaleString();
       this.el.titleDist.textContent = this.save.bestDist + 'm';
+      const label = this.account.isSignedIn()
+        ? (this.account.getMode() === 'cloud' ? '☁ ' : '● ') + this.account.getDisplayName()
+        : 'Guest Explorer';
+      this.el.titleAccountPill.textContent = label;
     }
 
     updateMuteUI() {
       const m = this.sound.muted;
       this.el.muteIcon.textContent = m ? '✕' : '♪';
       this.el.btnTitleMute.textContent = m ? 'SOUND: OFF' : 'SOUND: ON';
+      if (this.el.btnSettingsMute) {
+        this.el.btnSettingsMute.textContent = m ? 'OFF' : 'ON';
+        this.el.btnSettingsMute.classList.toggle('on', !m);
+      }
     }
 
     getTotalScore() {
@@ -495,7 +629,7 @@
       if (finalDist > this.save.bestDist) this.save.bestDist = finalDist;
       this.save.totalCoins += this.runCoins;
       this.save.runsPlayed = (this.save.runsPlayed || 0) + 1;
-      saveData(this.save);
+      this.persistSave();
 
       this.el.goBadge.textContent = reason === 'fall' ? 'FELL INTO THE CHASM' : 'CAUGHT BY THE GUARDIAN';
       this.el.goTitle.textContent = isNewBest ? 'EPIC RUN!' : 'RUN OVER';
@@ -1012,13 +1146,37 @@
     }
 
     loop(now) {
+      this.raf = requestAnimationFrame((t) => this.loop(t));
+
+      // Frame rate cap when user picks 60 or 90 FPS (0 = Auto, 120 = up to 120Hz native)
+      const cap = this.settings.targetFps;
+      if (cap > 0 && cap < 120) {
+        const minInterval = 1000 / cap - 1.2;
+        if (now - this.lastRenderTime < minInterval) return;
+      }
+
       const rawDt = (now - this.lastFrame) / 1000;
       this.lastFrame = now;
+      this.lastRenderTime = now;
       const dt = clamp(rawDt, 0.001, 0.05);
+
+      // Live smoothed FPS counter
+      this.fpsAccum += rawDt;
+      this.fpsFrames++;
+      if (this.fpsAccum >= 0.45) {
+        this.measuredFps = Math.round(this.fpsFrames / this.fpsAccum);
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+        if (this.settings.showFps) {
+          this.el.fpsBadge.textContent = this.measuredFps + ' FPS';
+        }
+        if (!this.el.screenSettings.classList.contains('hidden')) {
+          this.el.settingsFpsLive.textContent = this.measuredFps + ' FPS';
+        }
+      }
 
       this.update(dt);
       this.render();
-      this.raf = requestAnimationFrame((t) => this.loop(t));
     }
 
     bindEvents() {
@@ -1033,6 +1191,125 @@
       document.getElementById('btn-shop').addEventListener('click', () => this.openShop('title'));
       document.getElementById('btn-go-shop').addEventListener('click', () => this.openShop('gameover'));
       document.getElementById('btn-shop-close').addEventListener('click', () => this.closeShop());
+      document.getElementById('btn-settings').addEventListener('click', () => this.openSettings('title'));
+      document.getElementById('btn-pause-settings').addEventListener('click', () => this.openSettings('pause'));
+      document.getElementById('btn-settings-close').addEventListener('click', () => this.closeSettings());
+
+      // FPS mode buttons
+      this.el.fpsSelector.querySelectorAll('.fps-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.sound.unlock();
+          this.sound.click();
+          this.settings.targetFps = Number(btn.dataset.fps);
+          saveSettings(this.settings);
+          this.syncSettingsUI();
+        });
+      });
+
+      this.el.btnToggleFps.addEventListener('click', () => {
+        this.sound.unlock();
+        this.sound.click();
+        this.settings.showFps = !this.settings.showFps;
+        saveSettings(this.settings);
+        this.syncSettingsUI();
+      });
+
+      // Auth tabs & form
+      this.el.tabSignup.addEventListener('click', () => {
+        this.authMode = 'signup';
+        this.el.acctMsg.classList.add('hidden');
+        this.syncSettingsUI();
+      });
+      this.el.tabLogin.addEventListener('click', () => {
+        this.authMode = 'login';
+        this.el.acctMsg.classList.add('hidden');
+        this.syncSettingsUI();
+      });
+
+      this.el.btnAuthSubmit.addEventListener('click', async () => {
+        this.sound.unlock();
+        this.el.btnAuthSubmit.disabled = true;
+        try {
+          let res;
+          if (this.authMode === 'signup') {
+            res = await this.account.signUp(
+              this.el.inpUsername.value,
+              this.el.inpEmail.value,
+              this.el.inpPassword.value,
+              this.save
+            );
+          } else {
+            res = await this.account.logIn(
+              this.el.inpUsername.value,
+              this.el.inpPassword.value
+            );
+          }
+          if (res.ok) {
+            this.save = res.save;
+            this.el.inpPassword.value = '';
+            this.sound.powerup();
+            this.syncSettingsUI();
+            this.syncTitleUI();
+            this.showAccountMsg(res.message, false);
+          } else {
+            this.sound.stumble();
+            this.showAccountMsg(res.error, true);
+          }
+        } finally {
+          this.el.btnAuthSubmit.disabled = false;
+        }
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', () => {
+        this.sound.click();
+        const res = this.account.logOut();
+        this.save = res.save;
+        this.syncSettingsUI();
+        this.syncTitleUI();
+        this.showAccountMsg('Signed out. Playing as Guest.', false);
+      });
+
+      const doExport = () => {
+        const code = this.account.exportBackupCode(this.save);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(() => {
+            this.showAccountMsg('Backup code copied! Paste it on any phone to restore.', false);
+          }).catch(() => {
+            global.prompt('Copy your Temple Dash backup code:', code);
+          });
+        } else {
+          global.prompt('Copy your Temple Dash backup code:', code);
+        }
+      };
+
+      const doImport = () => {
+        const code = global.prompt('Paste your Temple Dash backup code (starts with TD1:):');
+        if (!code) return;
+        const res = this.account.importBackupCode(code);
+        if (res.ok) {
+          this.save = res.save;
+          this.sound.powerup();
+          this.syncTitleUI();
+          this.showAccountMsg(res.message, false);
+        } else {
+          this.sound.stumble();
+          this.showAccountMsg(res.error, true);
+        }
+      };
+
+      document.getElementById('btn-export-save').addEventListener('click', doExport);
+      document.getElementById('btn-export-guest').addEventListener('click', doExport);
+      document.getElementById('btn-import-save').addEventListener('click', doImport);
+      document.getElementById('btn-import-guest').addEventListener('click', doImport);
+
+      document.getElementById('btn-save-cloud').addEventListener('click', () => {
+        const ok = this.account.saveCloudConfig(this.el.inpCloudUrl.value, this.el.inpCloudKey.value);
+        this.sound.click();
+        this.showAccountMsg(
+          ok ? 'Cloud sync configured! Sign up or log in with email to sync across devices.' : 'Cloud sync cleared (using local device storage).',
+          false
+        );
+      });
 
       const toggleMute = () => {
         this.sound.unlock();
@@ -1041,9 +1318,12 @@
       };
       document.getElementById('btn-mute').addEventListener('click', toggleMute);
       this.el.btnTitleMute.addEventListener('click', toggleMute);
+      this.el.btnSettingsMute.addEventListener('click', toggleMute);
 
-      // Keyboard controls (PC testing)
+      // Keyboard controls (PC testing — ignored while typing inside Account form inputs!)
       global.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         const k = e.key;
         if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
           this.sound.unlock();
@@ -1056,6 +1336,7 @@
           this.sound.unlock();
           if (this.state === 'title' || this.state === 'gameover') {
             if (!this.el.screenShop.classList.contains('hidden')) return;
+            if (!this.el.screenSettings.classList.contains('hidden')) return;
             this.startRun();
           } else if (this.state === 'playing') {
             this.triggerJump();
@@ -1065,10 +1346,15 @@
           this.sound.unlock();
           this.triggerSlide();
         } else if (k === 'p' || k === 'P' || k === 'Escape') {
+          if (!this.el.screenSettings.classList.contains('hidden')) {
+            this.closeSettings();
+            return;
+          }
           this.togglePause();
         } else if (k === 'Enter') {
           if (this.state === 'title' || this.state === 'gameover') {
             if (!this.el.screenShop.classList.contains('hidden')) return;
+            if (!this.el.screenSettings.classList.contains('hidden')) return;
             this.startRun();
           }
         } else if (k === 'm' || k === 'M') {
