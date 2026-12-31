@@ -8,6 +8,12 @@
   const CLOUD_CFG_KEY = 'temple_dash_cloud_cfg_v1';
   const GUEST_SAVE_KEY = 'temple_dash_save_v1';
 
+  // Public Supabase project config (publishable key is safe for client apps; RLS protects every row!)
+  const DEFAULT_CLOUD_CFG = {
+    url: 'https://bpqlqcnubngmhobjlndi.supabase.co',
+    anonKey: 'sb_publishable_6rvDjUN7c35kQyKzy4fmtA_cGW-22Oi'
+  };
+
   function defaultSave() {
     return {
       bestScore: 0,
@@ -81,7 +87,10 @@
     constructor() {
       this.accounts = safeRead(USERS_KEY, {});
       this.session = safeRead(SESSION_KEY, null);
-      this.cloudCfg = safeRead(CLOUD_CFG_KEY, { url: '', anonKey: '' });
+      const savedCloud = safeRead(CLOUD_CFG_KEY, null);
+      this.cloudCfg = (savedCloud && savedCloud.url && savedCloud.anonKey)
+        ? savedCloud
+        : { url: DEFAULT_CLOUD_CFG.url, anonKey: DEFAULT_CLOUD_CFG.anonKey };
       if (this.session && this.session.mode === 'local' && !this.accounts[this.session.key]) {
         this.session = null;
         safeWrite(SESSION_KEY, null);
@@ -117,8 +126,13 @@
     saveCloudConfig(url, anonKey) {
       const cleanUrl = (url || '').trim().replace(/\/+$/, '');
       const cleanKey = (anonKey || '').trim();
-      this.cloudCfg = { url: cleanUrl, anonKey: cleanKey };
-      safeWrite(CLOUD_CFG_KEY, this.cloudCfg);
+      if (!cleanUrl || !cleanKey) {
+        this.cloudCfg = { url: DEFAULT_CLOUD_CFG.url, anonKey: DEFAULT_CLOUD_CFG.anonKey };
+        try { localStorage.removeItem(CLOUD_CFG_KEY); } catch (e) {}
+      } else {
+        this.cloudCfg = { url: cleanUrl, anonKey: cleanKey };
+        safeWrite(CLOUD_CFG_KEY, this.cloudCfg);
+      }
       return this.hasCloudConfig();
     }
 
@@ -338,9 +352,61 @@
       }
     }
 
-    async pushCloudSave(saveObj) {
+    async refreshCloudSession() {
+      if (!this.hasCloudConfig() || !this.session || this.session.mode !== 'cloud' || !this.session.refreshToken) {
+        return false;
+      }
+      try {
+        const { url, anonKey } = this.cloudCfg;
+        const res = await fetch(url + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: anonKey },
+          body: JSON.stringify({ refresh_token: this.session.refreshToken })
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data.access_token) return false;
+        this.session.accessToken = data.access_token;
+        this.session.refreshToken = data.refresh_token || this.session.refreshToken;
+        safeWrite(SESSION_KEY, this.session);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async syncCloudNow(saveObj) {
+      if (!this.hasCloudConfig() || !this.session || this.session.mode !== 'cloud') {
+        return { ok: false, error: 'Sign in with a cloud email account to sync.' };
+      }
+      const localSave = normalizeSave(saveObj);
+      const remoteSave = await this.pullCloudSave();
+      const merged = remoteSave ? {
+        bestScore: Math.max(localSave.bestScore, remoteSave.bestScore),
+        bestDist: Math.max(localSave.bestDist, remoteSave.bestDist),
+        totalCoins: Math.max(localSave.totalCoins, remoteSave.totalCoins),
+        selectedSkin: localSave.selectedSkin || remoteSave.selectedSkin,
+        ownedSkins: Array.from(new Set([].concat(localSave.ownedSkins, remoteSave.ownedSkins))),
+        upgrades: {
+          magnet: Math.max(localSave.upgrades.magnet || 1, remoteSave.upgrades.magnet || 1),
+          shield: Math.max(localSave.upgrades.shield || 1, remoteSave.upgrades.shield || 1),
+          boost: Math.max(localSave.upgrades.boost || 1, remoteSave.upgrades.boost || 1)
+        },
+        runsPlayed: Math.max(localSave.runsPlayed, remoteSave.runsPlayed)
+      } : localSave;
+      const pushed = await this.pushCloudSave(merged);
+      if (pushed) {
+        this.session.cachedSave = merged;
+        safeWrite(SESSION_KEY, this.session);
+        return { ok: true, save: merged, message: 'Cloud save synced successfully!' };
+      }
+      return { ok: false, error: 'Could not sync right now. Check your internet connection.' };
+    }
+
+    async pushCloudSave(saveObj, retried) {
       if (!this.hasCloudConfig() || !this.session || this.session.mode !== 'cloud' || !this.session.accessToken) return false;
       const { url, anonKey } = this.cloudCfg;
+      const clean = normalizeSave(saveObj);
       const res = await fetch(url + '/rest/v1/player_saves?on_conflict=user_id', {
         method: 'POST',
         headers: {
@@ -352,14 +418,20 @@
         body: JSON.stringify({
           user_id: this.session.userId,
           username: this.session.username,
-          save_data: normalizeSave(saveObj),
+          best_score: clean.bestScore,
+          best_dist: clean.bestDist,
+          save_data: clean,
           updated_at: new Date().toISOString()
         })
       });
+      if (res.status === 401 && !retried) {
+        const refreshed = await this.refreshCloudSession();
+        if (refreshed) return this.pushCloudSave(saveObj, true);
+      }
       return res.ok;
     }
 
-    async pullCloudSave() {
+    async pullCloudSave(retried) {
       if (!this.hasCloudConfig() || !this.session || this.session.mode !== 'cloud' || !this.session.accessToken) return null;
       const { url, anonKey } = this.cloudCfg;
       const res = await fetch(url + '/rest/v1/player_saves?user_id=eq.' + encodeURIComponent(this.session.userId) + '&select=save_data', {
@@ -368,6 +440,10 @@
           Authorization: 'Bearer ' + this.session.accessToken
         }
       });
+      if (res.status === 401 && !retried) {
+        const refreshed = await this.refreshCloudSession();
+        if (refreshed) return this.pullCloudSave(true);
+      }
       if (!res.ok) return null;
       const rows = await res.json();
       if (Array.isArray(rows) && rows[0] && rows[0].save_data) {

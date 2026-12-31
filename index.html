@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>Temple Dash 3D</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="game-shell">
@@ -233,8 +233,9 @@
               </div>
               <button id="btn-logout" class="btn-secondary btn-sm" type="button">LOG OUT</button>
             </div>
-            <div class="acct-actions-row">
-              <button id="btn-export-save" class="btn-secondary btn-sm" type="button">COPY BACKUP</button>
+            <div class="acct-actions-row title-actions-3">
+              <button id="btn-sync-now" class="btn-secondary btn-sm" type="button">SYNC NOW</button>
+              <button id="btn-export-save" class="btn-secondary btn-sm" type="button">BACKUP</button>
               <button id="btn-import-save" class="btn-secondary btn-sm" type="button">RESTORE</button>
             </div>
           </div>
@@ -248,7 +249,7 @@
 
             <div class="form-stack">
               <input id="inp-username" class="temple-input" type="text" maxlength="20" placeholder="Username (e.g. TempleHero)" autocomplete="username" />
-              <input id="inp-email" class="temple-input" type="email" placeholder="Email (optional for local, needed for cloud)" autocomplete="email" />
+              <input id="inp-email" class="temple-input" type="email" placeholder="Email (recommended for cloud sync)" autocomplete="email" />
               <input id="inp-password" class="temple-input" type="password" placeholder="Password (4+ chars)" autocomplete="current-password" />
               <button id="btn-auth-submit" class="btn-primary btn-compact" type="button">CREATE ACCOUNT</button>
             </div>
@@ -263,12 +264,12 @@
 
           <!-- Optional Supabase Cloud Sync config -->
           <details class="cloud-details">
-            <summary>Optional: Enable Cross-Device Cloud Sync (Supabase)</summary>
+            <summary>Cloud Sync Server (Pre-connected: Supabase)</summary>
             <div class="form-stack" style="margin-top:8px;">
               <input id="inp-cloud-url" class="temple-input" type="url" placeholder="https://your-project.supabase.co" />
-              <input id="inp-cloud-key" class="temple-input" type="text" placeholder="Supabase Anon Key" />
+              <input id="inp-cloud-key" class="temple-input" type="text" placeholder="Supabase Publishable Key" />
               <button id="btn-save-cloud" class="btn-secondary btn-sm" type="button">SAVE CLOUD CONFIG</button>
-              <p class="setting-note">Without cloud keys, accounts &amp; saves stay securely stored offline on this device. With Supabase keys, Sign Up / Log In syncs across phones!</p>
+              <p class="setting-note">Cloud sync is pre-connected to Temple Dash 3D's Supabase backend! Sign up or log in with your email to sync across phones, or leave email blank for offline device-only accounts.</p>
             </div>
           </details>
         </div>
@@ -286,11 +287,11 @@
     </div>
   </div>
 
-  <script defer src="js/account.js?v=4"></script>
-  <script defer src="js/engine3d.js?v=4"></script>
-  <script defer src="js/audio.js?v=4"></script>
-  <script defer src="js/world.js?v=4"></script>
-  <script defer src="js/game.js?v=4"></script>
+  <script defer src="js/account.js?v=5"></script>
+  <script defer src="js/engine3d.js?v=5"></script>
+  <script defer src="js/audio.js?v=5"></script>
+  <script defer src="js/world.js?v=5"></script>
+  <script defer src="js/game.js?v=5"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

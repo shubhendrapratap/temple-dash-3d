@@ -1297,6 +1297,20 @@
         }
       };
 
+      document.getElementById('btn-sync-now').addEventListener('click', async () => {
+        this.sound.unlock();
+        const res = await this.account.syncCloudNow(this.save);
+        if (res.ok) {
+          this.save = res.save;
+          this.sound.powerup();
+          this.syncTitleUI();
+          this.showAccountMsg(res.message, false);
+        } else {
+          this.sound.stumble();
+          this.showAccountMsg(res.error, true);
+        }
+      });
+
       document.getElementById('btn-export-save').addEventListener('click', doExport);
       document.getElementById('btn-export-guest').addEventListener('click', doExport);
       document.getElementById('btn-import-save').addEventListener('click', doImport);
