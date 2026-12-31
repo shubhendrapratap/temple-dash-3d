@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#d49a2a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Temple Dash 3D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="gl-canvas" aria-label="Temple Dash 3D game canvas"></canvas>
+
+    <!-- Damage / danger / biome feedback vignette & speed lines -->
+    <div id="speed-lines"></div>
+    <div id="vignette"></div>
+    <div id="flash-overlay"></div>
+
+    <!-- Active gameplay HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="stat-pill score-pill">
+            <span class="stat-label">SCORE</span>
+            <span id="hud-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-subrow">
+            <span class="mini-pill"><span id="hud-dist">0</span>m</span>
+            <span class="mini-pill mult-pill" id="hud-mult">x1</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="stat-pill coin-pill">
+            <span class="coin-icon" aria-hidden="true"></span>
+            <span id="hud-coins" class="stat-value">0</span>
+          </div>
+          <div class="hud-buttons">
+            <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle sound" title="Sound">
+              <span id="mute-icon">♪</span>
+            </button>
+            <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game" title="Pause">
+              <span>❚❚</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="powerup-bars" class="powerup-bars"></div>
+      <div id="floating-toast" class="floating-toast hidden"></div>
+      <div id="biome-banner" class="biome-banner hidden"></div>
+
+      <!-- Subtle bottom touch hint on first run -->
+      <div id="swipe-hint" class="swipe-hint hidden">
+        <span>← → Dodge</span>
+        <span>↑ Jump</span>
+        <span>↓ Slide</span>
+      </div>
+    </div>
+
+    <!-- Start / Title Screen Overlay -->
+    <div id="screen-title" class="overlay screen-title">
+      <div class="title-hero">
+        <div class="badge-top">SUN TEMPLE EXPEDITION</div>
+        <h1 class="game-title">
+          <span class="title-main">TEMPLE</span>
+          <span class="title-accent">DASH</span>
+        </h1>
+      </div>
+
+      <div class="title-card">
+        <div class="title-stats">
+          <div class="t-stat">
+            <span class="t-label">BEST</span>
+            <span id="title-best" class="t-val">0</span>
+          </div>
+          <div class="t-divider"></div>
+          <div class="t-stat">
+            <span class="t-label">COINS</span>
+            <span id="title-coins" class="t-val">0</span>
+          </div>
+          <div class="t-divider"></div>
+          <div class="t-stat">
+            <span class="t-label">RECORD</span>
+            <span id="title-dist" class="t-val">0m</span>
+          </div>
+        </div>
+
+        <button id="btn-play" class="btn-primary" type="button">
+          <span class="btn-shine"></span>
+          PLAY NOW
+        </button>
+
+        <div class="title-actions">
+          <button id="btn-shop" class="btn-secondary" type="button">IDOL SHOP</button>
+          <button id="btn-title-mute" class="btn-secondary" type="button">SOUND: ON</button>
+        </div>
+
+        <div class="controls-legend">
+          <div><strong>Phone:</strong> Swipe ← → ↑ ↓</div>
+          <div><strong>PC:</strong> Arrow / WASD + Space</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="screen-pause" class="overlay hidden">
+      <div class="modal-card">
+        <div class="badge-top">EXPEDITION HALTED</div>
+        <h2 class="modal-title">PAUSED</h2>
+        <div class="modal-stats">
+          <div><span>Score</span><strong id="pause-score">0</strong></div>
+          <div><span>Distance</span><strong id="pause-dist">0m</strong></div>
+          <div><span>Coins</span><strong id="pause-coins">0</strong></div>
+        </div>
+        <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+        <div class="title-actions">
+          <button id="btn-pause-restart" class="btn-secondary" type="button">RESTART</button>
+          <button id="btn-pause-menu" class="btn-secondary" type="button">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="screen-gameover" class="overlay hidden">
+      <div class="modal-card gameover-card">
+        <div id="go-badge" class="badge-top badge-danger">CAUGHT BY THE GUARDIAN</div>
+        <h2 id="go-title" class="modal-title">RUN OVER</h2>
+        <div id="go-new-best" class="new-best hidden">★ NEW HIGH SCORE ★</div>
+
+        <div class="go-score-box">
+          <span class="t-label">FINAL SCORE</span>
+          <span id="go-score" class="go-score-num">0</span>
+        </div>
+
+        <div class="modal-stats">
+          <div><span>Distance</span><strong id="go-dist">0m</strong></div>
+          <div><span>Run Coins</span><strong id="go-coins">+0</strong></div>
+          <div><span>Best</span><strong id="go-best">0</strong></div>
+        </div>
+
+        <button id="btn-retry" class="btn-primary" type="button">
+          <span class="btn-shine"></span>
+          RUN AGAIN
+        </button>
+        <div class="title-actions">
+          <button id="btn-go-shop" class="btn-secondary" type="button">IDOL SHOP</button>
+          <button id="btn-go-menu" class="btn-secondary" type="button">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Temple Idol Shop Overlay -->
+    <div id="screen-shop" class="overlay hidden">
+      <div class="modal-card shop-card">
+        <div class="shop-header">
+          <div>
+            <div class="badge-top">ANCIENT TREASURY</div>
+            <h2 class="modal-title">IDOL SHOP</h2>
+          </div>
+          <div class="stat-pill coin-pill">
+            <span class="coin-icon" aria-hidden="true"></span>
+            <span id="shop-coins" class="stat-value">0</span>
+          </div>
+        </div>
+
+        <div class="shop-section">
+          <div class="shop-section-title">EXPLORER OUTFITS</div>
+          <div id="shop-skins" class="shop-grid"></div>
+        </div>
+
+        <div class="shop-section">
+          <div class="shop-section-title">RELIC UPGRADES</div>
+          <div id="shop-upgrades" class="shop-upgrades"></div>
+        </div>
+
+        <button id="btn-shop-close" class="btn-primary" type="button">BACK</button>
+      </div>
+    </div>
+
+    <!-- Fallback if WebGL unavailable -->
+    <div id="webgl-error" class="overlay hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">WebGL Required</h2>
+        <p class="title-sub">Please open this game in a modern browser (Chrome, Safari, Edge, or Firefox) with hardware acceleration enabled.</p>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/engine3d.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/world.js"></script>
+  <script defer src="js/game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

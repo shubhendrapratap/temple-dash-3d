@@ -1,0 +1,12 @@
+{
+  "appId": "com.templedash.game",
+  "appName": "Temple Dash 3D",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1a120a",
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
