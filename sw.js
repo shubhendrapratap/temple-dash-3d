@@ -1,14 +1,14 @@
-const CACHE_NAME = 'temple-dash-v5';
+const CACHE_NAME = 'temple-dash-v6';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=5',
+  './style.css?v=6',
   './manifest.json',
-  './js/account.js?v=5',
-  './js/engine3d.js?v=5',
-  './js/audio.js?v=5',
-  './js/world.js?v=5',
-  './js/game.js?v=5',
+  './js/account.js?v=6',
+  './js/engine3d.js?v=6',
+  './js/audio.js?v=6',
+  './js/world.js?v=6',
+  './js/game.js?v=6',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

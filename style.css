@@ -205,6 +205,39 @@ body {
   border-color: #fff2b2;
 }
 
+.speed-pill {
+  color: #e0f6ff;
+  background: rgba(16, 48, 66, 0.8);
+  border-color: rgba(72, 201, 255, 0.45);
+}
+
+.cp-pill {
+  color: #062519;
+  background: linear-gradient(180deg, #74ffd0, #23bf82);
+  border-color: #caffec;
+}
+
+.btn-checkpoint {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 13px 18px;
+  border: 2px solid #b8ffe3;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #5ef0b4 0%, #24b378 58%, #137a50 100%);
+  color: #052116;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #0a4d32, 0 10px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.btn-checkpoint:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #0a4d32, 0 5px 10px rgba(0, 0, 0, 0.4);
+}
+
 .coin-pill {
   padding: 7px 14px 7px 10px;
 }

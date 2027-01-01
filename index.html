@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>Temple Dash 3D</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div id="game-shell">
@@ -34,6 +34,8 @@
           <div class="stat-subrow">
             <span class="mini-pill"><span id="hud-dist">0</span>m</span>
             <span class="mini-pill mult-pill" id="hud-mult">x1</span>
+            <span class="mini-pill speed-pill" id="hud-speed">1.0x</span>
+            <span class="mini-pill cp-pill hidden" id="hud-cp">CP 1</span>
           </div>
         </div>
 
@@ -149,6 +151,9 @@
           <div><span>Best</span><strong id="go-best">0</strong></div>
         </div>
 
+        <button id="btn-respawn-cp" class="btn-checkpoint hidden" type="button">
+          RESPAWN AT CHECKPOINT
+        </button>
         <button id="btn-retry" class="btn-primary" type="button">
           <span class="btn-shine"></span>
           RUN AGAIN
@@ -250,7 +255,7 @@
             <div class="form-stack">
               <input id="inp-username" class="temple-input" type="text" maxlength="20" placeholder="Username (e.g. TempleHero)" autocomplete="username" />
               <input id="inp-email" class="temple-input" type="email" placeholder="Email (recommended for cloud sync)" autocomplete="email" />
-              <input id="inp-password" class="temple-input" type="password" placeholder="Password (4+ chars)" autocomplete="current-password" />
+              <input id="inp-password" class="temple-input" type="password" placeholder="Password (6+ chars)" autocomplete="current-password" />
               <button id="btn-auth-submit" class="btn-primary btn-compact" type="button">CREATE ACCOUNT</button>
             </div>
 
@@ -287,11 +292,11 @@
     </div>
   </div>
 
-  <script defer src="js/account.js?v=5"></script>
-  <script defer src="js/engine3d.js?v=5"></script>
-  <script defer src="js/audio.js?v=5"></script>
-  <script defer src="js/world.js?v=5"></script>
-  <script defer src="js/game.js?v=5"></script>
+  <script defer src="js/account.js?v=6"></script>
+  <script defer src="js/engine3d.js?v=6"></script>
+  <script defer src="js/audio.js?v=6"></script>
+  <script defer src="js/world.js?v=6"></script>
+  <script defer src="js/game.js?v=6"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

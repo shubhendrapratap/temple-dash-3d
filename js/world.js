@@ -6,6 +6,7 @@
   const LANE_WIDTH = 2.45;
   const TRACK_WIDTH = LANE_WIDTH * 3 + 0.9;
   const CHUNK_LEN = 12;
+  const CHECKPOINT_INTERVAL = 200;
 
   const BIOMES = [
     {
@@ -74,6 +75,7 @@
       this.LANE_WIDTH = LANE_WIDTH;
       this.TRACK_WIDTH = TRACK_WIDTH;
       this.CHUNK_LEN = CHUNK_LEN;
+      this.CHECKPOINT_INTERVAL = CHECKPOINT_INTERVAL;
       this.chunks = [];
       this.obstacles = [];
       this.coins = [];
@@ -82,6 +84,7 @@
       this.motes = [];
       this.nextChunkZ = 18;
       this.chunkCount = 0;
+      this.nextCheckpointDist = CHECKPOINT_INTERVAL;
       this.currentBiomeIdx = 0;
       this.env = {
         night: 0,
@@ -117,7 +120,8 @@
       }
     }
 
-    reset() {
+    reset(startDist) {
+      const baseDist = Number(startDist) || 0;
       this.chunks.length = 0;
       this.obstacles.length = 0;
       this.coins.length = 0;
@@ -125,27 +129,65 @@
       this.particles.length = 0;
       this.nextChunkZ = 20;
       this.chunkCount = 0;
-      this.currentBiomeIdx = 0;
+      this.nextCheckpointDist = (Math.floor(baseDist / CHECKPOINT_INTERVAL) + 1) * CHECKPOINT_INTERVAL;
+
+      let targetIdx = 0;
+      for (let i = BIOMES.length - 1; i >= 0; i--) {
+        if (baseDist >= BIOMES[i].startDist) {
+          targetIdx = i;
+          break;
+        }
+      }
+      this.currentBiomeIdx = targetIdx;
+      const b = BIOMES[targetIdx];
+      this.env.skyTop = b.skyTop.slice();
+      this.env.skyMid = b.skyMid.slice();
+      this.env.skyHorizon = b.skyHorizon.slice();
+      this.env.sunColor = b.sunColor.slice();
+      this.env.sunDir = b.sunDir.slice();
+      this.env.skyAmbient = b.skyAmbient.slice();
+      this.env.groundAmbient = b.groundAmbient.slice();
+      this.env.fog = b.fog.slice();
+      this.env.fogDensity = b.fogDensity;
+      this.env.floorTint = b.floorTint.slice();
+      this.env.stoneTint = b.stoneTint.slice();
+      this.env.leafColor = b.leafColor.slice();
+      this.env.night = b.night;
 
       for (let i = 0; i < 12; i++) {
-        this.spawnChunk(i < 5);
+        this.spawnChunk(i < 5, baseDist);
       }
     }
 
-    spawnChunk(forceSafe) {
+    spawnChunk(forceSafe, currentDist) {
       const zCenter = this.nextChunkZ - CHUNK_LEN * 0.5;
       this.nextChunkZ -= CHUNK_LEN;
       this.chunkCount++;
 
+      const chunkArrivalDist = (Number(currentDist) || 0) + Math.max(0, -zCenter) * 0.55;
+      let isCheckpoint = false;
+      let checkpointNum = 0;
+      let checkpointDist = 0;
+      if (!forceSafe && chunkArrivalDist >= this.nextCheckpointDist) {
+        isCheckpoint = true;
+        checkpointNum = Math.round(this.nextCheckpointDist / CHECKPOINT_INTERVAL);
+        checkpointDist = this.nextCheckpointDist;
+        this.nextCheckpointDist += CHECKPOINT_INTERVAL;
+      }
+
       const lastChunk = this.chunks[this.chunks.length - 1];
-      const canGap = !forceSafe && this.chunkCount > 8 && lastChunk && !lastChunk.isGap && Math.random() < 0.14;
+      const canGap = !forceSafe && !isCheckpoint && this.chunkCount > 8 && lastChunk && !lastChunk.isGap && Math.random() < 0.14;
 
       const chunk = {
         z: zCenter,
         len: CHUNK_LEN,
         isGap: canGap,
-        hasArch: this.chunkCount % 4 === 0,
-        hasBrazier: this.chunkCount % 2 === 0,
+        isCheckpoint,
+        checkpointNum,
+        checkpointDist,
+        checkpointReached: false,
+        hasArch: !isCheckpoint && this.chunkCount % 4 === 0,
+        hasBrazier: !isCheckpoint && this.chunkCount % 2 === 0,
         trees: [],
         pillars: [],
         bushes: []
@@ -183,6 +225,11 @@
       }
 
       this.chunks.push(chunk);
+
+      if (isCheckpoint) {
+        this.spawnCoinLine(0, zCenter, 5);
+        return;
+      }
 
       if (canGap) {
         const lane = Math.floor(Math.random() * 3) - 1;
@@ -312,7 +359,7 @@
       }
     }
 
-    update(dt, advanceZ, distMeters, time, onBiomeChange) {
+    update(dt, advanceZ, distMeters, time, onBiomeChange, onCheckpoint) {
       this.nextChunkZ += advanceZ;
 
       for (let i = this.chunks.length - 1; i >= 0; i--) {
@@ -321,11 +368,15 @@
         for (let t = 0; t < ch.trees.length; t++) ch.trees[t].z += advanceZ;
         for (let p = 0; p < ch.pillars.length; p++) ch.pillars[p].z += advanceZ;
         for (let b = 0; b < ch.bushes.length; b++) ch.bushes[b].z += advanceZ;
+        if (ch.isCheckpoint && !ch.checkpointReached && ch.z >= 0) {
+          ch.checkpointReached = true;
+          if (onCheckpoint) onCheckpoint(ch.checkpointNum, ch.checkpointDist);
+        }
         if (ch.z > 28) this.chunks.splice(i, 1);
       }
 
       while (this.nextChunkZ > -136) {
-        this.spawnChunk(false);
+        this.spawnChunk(false, distMeters);
       }
 
       for (let i = this.obstacles.length - 1; i >= 0; i--) {
@@ -553,6 +604,101 @@
               { color: [1, 0.96, 0.7, 1], emissive: [1, 0.9, 0.5], unlit: true, additive: true, noDepthWrite: true }
             );
           }
+        }
+
+        if (ch.isCheckpoint) {
+          const reached = ch.checkpointReached;
+          const beamCol = reached ? [0.25, 1.0, 0.65] : [0.2, 0.92, 1.0];
+          const goldCol = [1.0, 0.84, 0.25];
+          const pulse = 0.82 + Math.sin(time * 5.2 + ch.checkpointNum) * 0.18;
+
+          // Glowing threshold strip across the floor
+          eng.drawMesh(
+            'box', 'white',
+            0, 0.04, ch.z,
+            0, 0, 0,
+            TRACK_WIDTH - 0.1, 0.09, 0.95,
+            { color: [beamCol[0], beamCol[1], beamCol[2], 1], emissive: [beamCol[0] * 0.85, beamCol[1] * 0.85, beamCol[2] * 0.85], unlit: true }
+          );
+          eng.drawMesh(
+            'box', 'white',
+            0, 0.06, ch.z,
+            0, 0, 0,
+            TRACK_WIDTH - 0.1, 0.08, 0.28,
+            { color: [goldCol[0], goldCol[1], goldCol[2], 1], emissive: [0.95, 0.72, 0.18], unlit: true }
+          );
+
+          // Twin Checkpoint Gate pillars & vertical energy beacons
+          for (let s = -1; s <= 1; s += 2) {
+            const gx = s * (TRACK_WIDTH * 0.5 + 0.55);
+            eng.drawMesh(
+              'box', 'stone',
+              gx, 3.3, ch.z,
+              0, 0, 0,
+              1.18, 6.6, 1.18,
+              { color: [0.92, 0.96, 0.9, 1], uvScale: [1, 2.2] }
+            );
+            eng.drawMesh(
+              'box', 'white',
+              gx - s * 0.55, 3.2, ch.z,
+              0, 0, 0,
+              0.22, 5.9, 0.44,
+              { color: [beamCol[0], beamCol[1], beamCol[2], 1], emissive: beamCol, unlit: true }
+            );
+            eng.drawMesh(
+              'box', 'glow',
+              gx, 6.9, ch.z,
+              0, 0, 0,
+              0.68 * pulse, 10.5, 0.68 * pulse,
+              { color: [beamCol[0], beamCol[1], beamCol[2], 0.22], emissive: beamCol, unlit: true, additive: true, noDepthWrite: true }
+            );
+            eng.drawMesh(
+              'sphere', 'glow',
+              gx, 7.1, ch.z,
+              0, 0, 0,
+              0.78 * pulse, 0.78 * pulse, 0.78 * pulse,
+              { color: [beamCol[0], beamCol[1], beamCol[2], 0.95], emissive: beamCol, unlit: true }
+            );
+            // Fluttering checkpoint banner
+            const wave = Math.sin(time * 4.5 + ch.checkpointNum + s) * 0.14;
+            eng.drawMesh(
+              'box', 'white',
+              s * (TRACK_WIDTH * 0.42), 5.05, ch.z + 0.65 + wave * 0.2,
+              wave, 0, 0,
+              0.82, 1.65, 0.08,
+              { color: [beamCol[0] * 0.85, beamCol[1] * 0.85, beamCol[2] * 0.85, 1], emissive: [beamCol[0] * 0.25, beamCol[1] * 0.25, beamCol[2] * 0.25] }
+            );
+          }
+
+          // Top crossbeam arch & spinning relic diamond
+          eng.drawMesh(
+            'box', 'stone',
+            0, 6.65, ch.z,
+            0, 0, 0,
+            TRACK_WIDTH + 3.0, 1.15, 1.4,
+            { color: [0.95, 0.98, 0.92, 1], uvScale: [3, 0.7] }
+          );
+          eng.drawMesh(
+            'box', 'white',
+            0, 6.08, ch.z + 0.56,
+            0, 0, 0,
+            TRACK_WIDTH + 0.9, 0.24, 0.24,
+            { color: [beamCol[0], beamCol[1], beamCol[2], 1], emissive: beamCol, unlit: true }
+          );
+          eng.drawMesh(
+            'ring', 'white',
+            0, 7.85, ch.z,
+            0, time * 1.8, 0,
+            1.75 * pulse, 1.75 * pulse, 1.75 * pulse,
+            { color: [goldCol[0], goldCol[1], goldCol[2], 0.95], emissive: [0.9, 0.68, 0.15], unlit: true, doubleSide: true }
+          );
+          eng.drawMesh(
+            'box', 'white',
+            0, 7.85 + Math.sin(time * 3.8) * 0.14, ch.z,
+            0.78, time * 2.6, 0.78,
+            0.76, 0.76, 0.76,
+            { color: [beamCol[0], beamCol[1], beamCol[2], 1], emissive: beamCol, unlit: true }
+          );
         }
 
         if (ch.hasArch) {
@@ -832,4 +978,5 @@
 
   TD.World = World;
   TD.BIOMES = BIOMES;
+  TD.CHECKPOINT_INTERVAL = CHECKPOINT_INTERVAL;
 })(window);

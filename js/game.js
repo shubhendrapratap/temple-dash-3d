@@ -122,6 +122,14 @@
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
 
+  const START_SPEED = 12.0;
+  const MAX_SPEED = 39.0;
+  const SPEED_PER_METER = 0.018;
+
+  function calcBaseSpeed(dist) {
+    return Math.min(MAX_SPEED, START_SPEED + Math.max(0, dist) * SPEED_PER_METER);
+  }
+
   class Game {
     constructor() {
       this.canvas = document.getElementById('gl-canvas');
@@ -152,6 +160,8 @@
         score: document.getElementById('hud-score'),
         dist: document.getElementById('hud-dist'),
         mult: document.getElementById('hud-mult'),
+        speed: document.getElementById('hud-speed'),
+        cp: document.getElementById('hud-cp'),
         coins: document.getElementById('hud-coins'),
         puBars: document.getElementById('powerup-bars'),
         toast: document.getElementById('floating-toast'),
@@ -179,6 +189,7 @@
         goDist: document.getElementById('go-dist'),
         goCoins: document.getElementById('go-coins'),
         goBest: document.getElementById('go-best'),
+        btnRespawnCp: document.getElementById('btn-respawn-cp'),
 
         screenShop: document.getElementById('screen-shop'),
         shopCoins: document.getElementById('shop-coins'),
@@ -226,7 +237,7 @@
     }
 
     resetRunState() {
-      this.world.reset();
+      this.world.reset(0);
       this.lane = 0;
       this.px = 0;
       this.py = 0;
@@ -237,11 +248,14 @@
       this.jumpBuffer = 0;
       this.slideTimer = 0;
       this.slideCooldown = 0;
-      this.speed = 19.5;
-      this.baseSpeed = 19.5;
+      this.speed = START_SPEED;
+      this.baseSpeed = START_SPEED;
       this.distance = 0;
       this.bonusScore = 0;
       this.runCoins = 0;
+      this.bankedCoins = 0;
+      this.runCounted = false;
+      this.lastCheckpoint = null;
       this.multiplier = 1;
       this.comboCount = 0;
       this.comboTimer = 0;
@@ -605,11 +619,63 @@
       this.invulnTimer = 0.75;
       this.hitStop = 0.065;
       this.shake = 0.55;
-      this.speed = Math.max(15.5, this.speed * 0.84);
+      this.speed = Math.max(START_SPEED * 0.85, this.speed * 0.84);
       this.sound.stumble();
       this.flashScreen('#ff4030', 0.38);
       this.world.emitParticles(this.px, 1.1, -0.3, 16, [1, 0.55, 0.25], 6, 7, 0.5);
       this.showToast('WATCH OUT!');
+    }
+
+    respawnAtCheckpoint() {
+      if (!this.lastCheckpoint) {
+        this.startRun();
+        return;
+      }
+      const cp = this.lastCheckpoint;
+      this.sound.unlock();
+      this.sound.respawn();
+      this.world.reset(cp.dist);
+
+      this.lane = 0;
+      this.px = 0;
+      this.py = 0;
+      this.vy = 0;
+      this.lean = 0;
+      this.isGrounded = true;
+      this.coyoteTimer = 0;
+      this.jumpBuffer = 0;
+      this.slideTimer = 0;
+      this.stumbleTimer = 0;
+      this.fallingInGap = false;
+      this.guardianTimer = 0;
+      this.guardianDist = 11.0;
+      this.invulnTimer = 2.6;
+      this.hitStop = 0;
+      this.shake = 0;
+      this.powerups = { magnet: 0, shield: 0, boost: 0 };
+
+      this.distance = cp.dist;
+      this.bonusScore = cp.bonusScore;
+      this.runCoins = cp.coins;
+      this.multiplier = 1;
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      this.baseSpeed = calcBaseSpeed(cp.dist);
+      this.speed = this.baseSpeed;
+      this.camRoll = 0;
+      this.fovBoost = (this.speed - START_SPEED) * 0.24;
+
+      this.state = 'playing';
+      this.lastFrame = performance.now();
+      this.el.screenGameOver.classList.add('hidden');
+      this.el.screenPause.classList.add('hidden');
+      this.el.screenShop.classList.add('hidden');
+      this.el.hud.classList.remove('hidden');
+      this.el.vignette.className = 'shield';
+      this.flashScreen('#58ffba', 0.4);
+      this.world.emitParticles(0, 1.1, 0, 20, [0.35, 1.0, 0.72], 6.5, 7.5, 0.6);
+      this.showToast(`CP ${cp.num} • ${Math.floor(cp.dist)}m`);
+      this.updateHUD();
     }
 
     endGame(reason) {
@@ -627,8 +693,15 @@
       const isNewBest = finalScore > this.save.bestScore;
       if (isNewBest) this.save.bestScore = finalScore;
       if (finalDist > this.save.bestDist) this.save.bestDist = finalDist;
-      this.save.totalCoins += this.runCoins;
-      this.save.runsPlayed = (this.save.runsPlayed || 0) + 1;
+      const coinDelta = this.runCoins - this.bankedCoins;
+      if (coinDelta > 0) {
+        this.save.totalCoins += coinDelta;
+        this.bankedCoins = this.runCoins;
+      }
+      if (!this.runCounted) {
+        this.save.runsPlayed = (this.save.runsPlayed || 0) + 1;
+        this.runCounted = true;
+      }
       this.persistSave();
 
       this.el.goBadge.textContent = reason === 'fall' ? 'FELL INTO THE CHASM' : 'CAUGHT BY THE GUARDIAN';
@@ -638,6 +711,15 @@
       this.el.goDist.textContent = finalDist + 'm';
       this.el.goCoins.textContent = '+' + this.runCoins;
       this.el.goBest.textContent = this.save.bestScore.toLocaleString();
+
+      if (this.el.btnRespawnCp) {
+        if (this.lastCheckpoint) {
+          this.el.btnRespawnCp.textContent = `CHECKPOINT ${this.lastCheckpoint.num} (${Math.floor(this.lastCheckpoint.dist)}m)`;
+          this.el.btnRespawnCp.classList.remove('hidden');
+        } else {
+          this.el.btnRespawnCp.classList.add('hidden');
+        }
+      }
 
       setTimeout(() => {
         if (this.state === 'gameover') {
@@ -692,8 +774,8 @@
         if (this.biomeTimer <= 0) this.el.biomeBanner.classList.add('hidden');
       }
 
-      // Progressive speed curve (gentle start, exciting high-speed temple rush!)
-      this.baseSpeed = Math.min(40, 19.5 + this.distance * 0.0175);
+      // Progressive speed curve (slow approachable start, steadily ramps into a high-speed temple rush!)
+      this.baseSpeed = calcBaseSpeed(this.distance);
       const targetSpeed = this.powerups.boost > 0 ? this.baseSpeed * 1.58 : this.baseSpeed;
       this.speed = lerp(this.speed, targetSpeed, dt * (this.powerups.boost > 0 ? 5.5 : 1.4));
 
@@ -736,7 +818,7 @@
       this.px = lerp(this.px, targetX, Math.min(1, dt * 16.5));
       this.lean = lerp(this.lean, 0, Math.min(1, dt * 10));
       this.camRoll = lerp(this.camRoll, (this.px - targetX) * 0.025, Math.min(1, dt * 9));
-      this.fovBoost = lerp(this.fovBoost, (this.powerups.boost > 0 ? 11 : 0) + (this.speed - 19.5) * 0.28, dt * 4);
+      this.fovBoost = lerp(this.fovBoost, (this.powerups.boost > 0 ? 11 : 0) + (this.speed - START_SPEED) * 0.24, dt * 4);
 
       // Vertical physics (jump with coyote-time & jump buffering!)
       const overGap = this.world.isOverGap(0);
@@ -791,7 +873,7 @@
       // Running cycle, footsteps & ambient temple drum pulse
       this.runPhase += dt * this.speed * (this.powerups.boost > 0 ? 0.95 : 0.72);
       if (this.isGrounded && this.slideTimer <= 0 && !this.fallingInGap) {
-        this.stepAccum += dt * (this.speed / 19.5);
+        this.stepAccum += dt * (this.speed / 16.0);
         if (this.stepAccum >= 0.25) {
           this.stepAccum = 0;
           this.sound.step();
@@ -811,10 +893,30 @@
         this.sound.drumBeat();
       }
 
-      // Advance world & check biome transitions
-      this.world.update(dt, advanceZ, this.distance, this.time, (biomeName) => {
-        this.showBiomeBanner(biomeName);
-      });
+      // Advance world & check biome transitions + checkpoints
+      this.world.update(
+        dt,
+        advanceZ,
+        this.distance,
+        this.time,
+        (biomeName) => {
+          this.showBiomeBanner(biomeName);
+        },
+        (cpNum, cpDist) => {
+          this.bonusScore += 100;
+          const snapDist = Math.max(cpDist, Math.floor(this.distance));
+          this.lastCheckpoint = {
+            num: cpNum,
+            dist: snapDist,
+            bonusScore: this.bonusScore,
+            coins: this.runCoins
+          };
+          this.sound.checkpoint();
+          this.flashScreen('#58ffba', 0.36);
+          this.world.emitParticles(this.px, this.py + 1.4, 0, 22, [0.28, 1.0, 0.7], 7.5, 8.0, 0.65);
+          this.showToast(`CHECKPOINT ${cpNum}! +100`);
+        }
+      );
       this.world.env.torchPos[0] = this.px;
       this.world.env.torchPos[1] = this.py + 2.4;
       this.world.env.torchPos[2] = -0.8;
@@ -936,6 +1038,17 @@
       this.el.score.textContent = this.getTotalScore().toLocaleString();
       this.el.dist.textContent = Math.floor(this.distance);
       this.el.mult.textContent = 'x' + this.multiplier;
+      if (this.el.speed) {
+        this.el.speed.textContent = (this.speed / START_SPEED).toFixed(1) + 'x';
+      }
+      if (this.el.cp) {
+        if (this.lastCheckpoint) {
+          this.el.cp.textContent = 'CP ' + this.lastCheckpoint.num;
+          this.el.cp.classList.remove('hidden');
+        } else {
+          this.el.cp.classList.add('hidden');
+        }
+      }
       this.el.coins.textContent = String(this.runCoins);
 
       // Active power-up bars
@@ -1051,6 +1164,15 @@
           0, 0, 0,
           2.05 * pulse, 2.55 * pulse, 2.05 * pulse,
           { color: [0.25, 1.0, 0.68, 0.28], emissive: [0.15, 0.72, 0.48], unlit: true, additive: true, noDepthWrite: true }
+        );
+      } else if (this.invulnTimer > 0) {
+        const pulse = 0.95 + Math.sin(this.time * 18) * 0.08;
+        eng.drawMesh(
+          'sphere', 'glow',
+          x, y + 1.1, 0,
+          0, 0, 0,
+          1.95 * pulse, 2.4 * pulse, 1.95 * pulse,
+          { color: [0.4, 1.0, 0.85, 0.22], emissive: [0.2, 0.75, 0.65], unlit: true, additive: true, noDepthWrite: true }
         );
       }
       if (this.powerups.boost > 0) {
@@ -1183,6 +1305,9 @@
       // UI Buttons
       document.getElementById('btn-play').addEventListener('click', () => this.startRun());
       document.getElementById('btn-retry').addEventListener('click', () => this.startRun());
+      if (this.el.btnRespawnCp) {
+        this.el.btnRespawnCp.addEventListener('click', () => this.respawnAtCheckpoint());
+      }
       document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
       document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
       document.getElementById('btn-pause-restart').addEventListener('click', () => this.startRun());

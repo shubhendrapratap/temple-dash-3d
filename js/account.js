@@ -176,8 +176,8 @@
       if (u.length < 3 || u.length > 20) {
         return { ok: false, error: 'Username must be 3–20 characters.' };
       }
-      if (p.length < 4) {
-        return { ok: false, error: 'Password must be at least 4 characters.' };
+      if (p.length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters.' };
       }
 
       // If user configured Supabase Cloud Sync and provided email, sign up in the cloud!

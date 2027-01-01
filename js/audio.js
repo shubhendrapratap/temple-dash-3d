@@ -153,6 +153,19 @@
     click() {
       this._tone(560, 720, 0.05, 'triangle', 0.08, 0);
     }
+
+    checkpoint() {
+      this._tone(523.25, 523.25, 0.14, 'triangle', 0.13, 0);
+      this._tone(659.25, 659.25, 0.16, 'triangle', 0.13, 0.07);
+      this._tone(783.99, 783.99, 0.18, 'triangle', 0.14, 0.14);
+      this._tone(1046.5, 1080, 0.34, 'sine', 0.16, 0.21);
+    }
+
+    respawn() {
+      this._tone(392, 523.25, 0.14, 'triangle', 0.12, 0);
+      this._tone(523.25, 783.99, 0.22, 'sine', 0.14, 0.08);
+      this._noise(0.14, 1200, 0.05, 'bandpass');
+    }
   }
 
   TD.SoundEngine = SoundEngine;
